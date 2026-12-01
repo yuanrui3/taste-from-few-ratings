@@ -46,7 +46,17 @@ back, the rater repeated their most-liked pick 5 times and least-liked 6 times, 
 
 **Newer models, a better loss, other people's scorers.** Three checks from a review of the bottlenecks, with no
 new ratings: codes from Perception Encoder, SigLIP 2 and Sapiens; training on per-person averages; and personal
-weights over a bank of crowd scorers. None improved the full model or the few-rating curve.
+weights over a bank of crowd scorers. None improved the full model or the few-rating curve. A learning curve agrees
+that the image codes are not yet the limit: trained on 25, 100 and 285 people the model reaches 0.41, 0.62 and 0.72 on
+held-out people, and the last doubling still adds +0.06 [0.04, 0.08], so more ratings would still help.
+
+**A platform's suggestions against the rater.** Candidates came from Instagram's "similar accounts" lists of the
+rater's follows. Over all 168 scored candidates of the first round (estimated from a blind batch with a random arm),
+Instagram's similar-accounts ranking runs against the rater's taste (Spearman -0.31 [-0.51, -0.05]) while the model
+tracks it (0.55); a model of whom the rater follows and a crowd beauty model sit between (0.29 each on strangers).
+Instagram's ranking favours accounts with more followers. In a replication, 45 random strangers: model 0.62,
+Instagram 0.10; read across all 144 tests of the record, "model beats Instagram" is not yet established, and a
+second blind batch, frozen in advance, will decide it.
 
 **Groups the rater rarely rated.** On 160 research portraits rated afterwards (predictions frozen
 before rating), the face model ranked men at about 0.41 and Black people at about 0.26, against

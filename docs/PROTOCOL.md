@@ -1618,6 +1618,253 @@ The per-person-average variant does not do this better. The user's ratings are l
 than within a session (0.69 vs 0.87 by rank, though never more than 1 point apart here), so the room
 above the current model is smaller than the 0.93 ceiling suggested.
 
+## Finding new people the rater would rate high (summary of 2026-11-17 to 2026-11-20)
+
+Summarised here because the checks below build on it. Its collection tools, which read Instagram's
+similar-account lists in a browser, and its account lists are not published, like the other Instagram tools.
+Candidates: accounts named by the "similar accounts" lists of the rater's follows that the rater neither
+follows nor had rated, run through the same owner, cut-out and age-screen pipeline; the model is the full model
+trained on the 407 pool ratings, frozen before any candidate was rated. Instagram's own "Suggested for you"
+panel offered only small, unverified accounts and could not serve as a comparison.
+- Round 1 (2026-11-17): 168 candidates scored; a blind batch of 56: the model's top 20, Instagram's top 20 by
+  its similar-accounts ranking (number of the rater's follows whose list names the person, then mean position in
+  those lists) and 20 at random, shuffled. Mean rating: model 5.95, Instagram 5.40, random 5.00 (ratings 4-7
+  only). Model above random p = 0.00005, model above Instagram p = 0.0054; both passed their rules. Spearman with
+  the rating over the 56: model 0.57, Instagram's count -0.16.
+- Round 2 (2026-11-18/19): the model's top 17 of 326 scored, blind with 5 pool anchors: mean 7.18, 15 rated 7+,
+  4 rated 8+ (more 8+ than the pool's base rate: passed). Two picks were other accounts of people already seen,
+  and the anchors rose by 0.8, so part of the level is a shift of scale.
+- Round 3 (2026-11-20): suggestion lists of 18 highly rated seeds, 84 scored; a calibrated chance of an 8+
+  peaked at 0.08, so nobody was expected at 8+; blind picks mean 7.0 against 6.17 for random people (p = 0.011).
+  The rater: "I feel I have already found all the influencers that are 8 or above".
+
+## The gap among Instagram, the model and the rater: four checks, no new ratings (planned 2026-11-30, 17:58, before running)
+
+The user, 2026-11-30, on the report "Taste model scientific significance" (not published):
+"I think the gap is real ... amongst three things: Instagram based recommendations, the model, and my actual
+preferences", then "Yes, run them" to its four analyses that need no ratings (Z1, Z3, Z5, Z8). Nothing new is
+rated or collected. Code `experiments/gap_checks.py`; results `results/gap_checks.json` (cluster).
+
+**Z1. Four signals on the same people.** People: (a) the 56 of the round-1 blind batch (2026-11-17; not a random
+sample: 37 were chosen by the model's or Instagram's ranking, 20 at random); (b) the 99 held-out test people
+(rated 2026-11-12). Signals, one per cell of "whose data" x "what kind":
+- M, the rater's ratings: the personal model. (a) the frozen round-1 score (the frozen discovery
+  scores, full model on all 407); (b) the frozen test predictions (`results/test.json`, the test scored once).
+- F, the rater's own follows: the follow-list classifier of `probe_search.py` (logistic regression, strength by
+  5-fold CV, on the standardised account means of L-14 no-clothing and face codes; followed vs suggested). (a)
+  trained on all 412 pool accounts; (b) trained on the 305 training accounts only, so no test person's follow
+  status is used.
+- C, other people's judgements: the adopted crowd prior (SCUT crowd on CLIP face and SFace codes, as
+  `taste_onboard.crowd_score`); the MEBeauty dating crowd reported beside it (secondary).
+- I, other people's behaviour: Instagram's similar-accounts ranking as frozen in `discover_check3_pred.json`
+  (`ig_rank`: count of the user's follows naming the person, ties by mean position). (a) only.
+Measures: Spearman of each signal with the ratings, 95% bootstrap intervals over people (2,000, seed 20261130);
+paired bootstrap differences M-C, M-I, F-C, F-I, C-I, M-F; on (a) also a Shapley split of the R^2 of the
+rank-transformed rating on the four rank-transformed signals (least squares), with bootstrap intervals, each
+share also divided by the rater's reliability (0.694 a week apart; 0.869 within a session beside it).
+Rule: on (a), "whose data matters, not what kind" is **shown** if both own-data signals beat both other-people
+signals, i.e. the one-sided 95% bootstrap lower bounds of M-C, M-I, F-C and F-I are all above 0; otherwise
+**not shown** (each difference reported). On (b) reported only (I is not defined there).
+
+**Z3. Pool-level counts from uniform samples.** Prediction-powered inference for a mean (PPI++ with the
+power-tuned weight; Angelopoulos et al. 2023, 2024), the model score as the prediction, beside the classical
+estimate from the labelled sample alone; 95% intervals.
+- (a) Round 1's 168 candidates: the 37 in the model's or Instagram's top 20 were all rated (known exactly); the
+  other 131 are estimated from the 19 random-arm people among them (the random 20 were drawn uniformly from all
+  168). Estimands: mean rating and share rated 7+ over the 168. Also, design-weighted (the 19 weighted 131/19):
+  Spearman of Instagram's count and of the model score with the rating over the 168, stratified bootstrap.
+- (b) "Are the 8+ people all found?": the 80 photo-set people were a uniform sample of the eligible ones among
+  the 309 unrated round-1/2 candidates (taken in a seeded random order; the first 104 were examined, 80
+  qualified). Estimands: the share of eligible candidates the rater would rate 8+ (and 7+), on the 2026-11-19
+  scale from 4 photos, and the count among the eligible never-shown ones, about 205 x 80/104 = 158 of the 205
+  never examined (the bound uses the lower end of the 95% interval of 80/104). Prediction: P(8+) (and P(7+))
+  from a logistic fit of the rating on the frozen discovery score, cross-fitted (10 folds) on the 80; the 205
+  unexamined people are the unlabelled set. (Corrected before running: the first draft said "285 eligible",
+  which assumed every unexamined candidate is eligible.)
+- (c) Round 3: the 6 random people are a uniform sample of the 73 not picked; the model's expected 8+ count
+  among the 67 never shown (sum of the frozen P(8+)) with the PPI correction from the 6.
+Reading: no pass or fail. The rater's "I feel I have already found all the influencers that are 8 or above" is
+read as **probably not all** if the lower 95% bound of the (b) 8+ count is 1 or more.
+
+**Z5. The whole record of tests.** A ledger `experiments/test_ledger.csv` built from this protocol: one row per
+test that had a pass/fail rule written before it ran, in time order, from the start up to and including the
+photo sets (this section excluded). Columns: section, date, claim, n, rule, outcome, one-sided p for the rule's
+main contrast, p source, upper 95% bound of the effect for nulls where the protocol gives one. p: as reported
+where the protocol gives one; for "wins at least 15 of 20 splits" rules, a one-sided sign test on the reported
+wins (the splits are dependent, so this p is too small); for bootstrap-interval rules, z from the interval
+(normal approximation); where no p can be formed, p = 1 and the row says why. Corrections at level 0.10:
+Benjamini-Hochberg (reference; assumes positive dependence), Benjamini-Yekutieli and e-BH on e-values from the
+calibrator e = (1 - p + p ln p) / (p (ln p)^2) (both valid under any dependence). Reported: which claims survive.
+
+**Z8. Popularity.** Follower counts parsed from the profile header text saved on 2026-11-17
+(the count shown as "N followers"); no new collection. On the 168: Spearman of log
+follower count with Instagram's count. On the 56: Spearman of log followers with the rating; partial Spearman
+of Instagram's ranking with the rating given log followers. Reading: popularity drives Instagram's ranking if
+its count rises with follower count (one-sided p < 0.05); reported beside it whether partialling follower count
+moves Instagram's -0.16 toward 0.
+
+**Result, Z1, Z3, Z8** (2026-11-30, job 12717399, `results/gap_checks.json`; the Instagram ranking and the model
+scores reproduced the frozen ones exactly, checked in the code).
+
+Z1 (a), the 56 of the round-1 blind batch, Spearman with the rating [95% interval]: model (own ratings) **0.57**
+[0.36, 0.73]; own follows 0.29 [0.02, 0.52]; crowd (others' judgements) 0.29 [0.04, 0.50]; Instagram (others'
+behaviour) **-0.18** [-0.41, 0.08] (its count alone -0.16, as recorded); MEBeauty dating crowd 0.04. Differences,
+one-sided 95% lower bounds: M-C +0.29 (0.08), M-I +0.75 (0.48), **F-C +0.01 (-0.26)**, F-I +0.47 (0.15), C-I +0.46
+(0.19), M-F +0.28 (0.13). Rule: **not shown** (own follows do not beat the crowd on these people). Shapley split of
+the rank R^2 (0.40 [0.24, 0.63] with all four): model 0.27, own follows 0.06, crowd 0.05, Instagram 0.02; as shares
+of the rater's week-apart reliability 39%, 8%, 7%, 3%.
+Z1 (b), the 99 test people: model 0.67; own follows **0.50** [0.32, 0.65]; crowd 0.30; MEBeauty 0.04. F-C +0.20
+(lower bound 0.03), M-F +0.17 (0.07). A third of the test people are accounts the rater follows, which the
+follow classifier was built to tell apart; among Instagram-suggested strangers (a) it falls to the crowd's level.
+Reading: the ordering is not "whose data" but **model > own follows = crowd > Instagram**. Each of the rater's
+own signals and the crowd beat Instagram; only the model trained on the rater's ratings beats the crowd on
+strangers. Instagram is the one signal that runs against the rater.
+
+Z3 (a), round 1's 168 candidates (37 known, 131 from the 19 random): mean rating 5.19 [4.96, 5.43] (classical
+5.14); rated 7+ 6% [0, 14%]; rated 8+: none in the 56 rated, so no estimate above 0. Design-weighted Spearman over
+all 168: **Instagram's ranking -0.31 [-0.51, -0.05]** (its count -0.34 [-0.54, -0.08]); model 0.55 [0.28, 0.76].
+Over the whole candidate pool Instagram's ranking runs against the rater's taste, more clearly than in the batch
+(the batch over-represented each ranker's top).
+Z3 (b), "are the 8+ people all found?": the seeded order reproduced exactly (309 candidates, 104 examined, 80
+taken). On the 2026-11-19 scale from 4 photos, the share rated 8+ among eligible candidates is **6.7%** [1.3%,
+12.2%] (PPI++; classical 7.5% [3.5%, 15.4%]); among the about 158 [139, 172] eligible people never shown that is
+**about 11 [2, 21]** (classical 12 [5, 27]). Rated 7+: 32% [23%, 42%], about 51 [31, 72]. Reading by the rule:
+**probably not all found**. Caveat on scale: the same candidate population averaged 5.0 (round 1's random 20,
+2026-11-17) and 6.3 (the photo sets, 2026-11-19); the 2026-11-17 batch had no 8 at all. "8+" here is on the later,
+more generous scale, so the count is of people the rater would rate 8+ as they rated on 19 November.
+Z3 (c), round 3's pool: the model expects 0.41 people at 8+ among the 67 never shown; corrected with the 6 random
+(none 8+): 0.21 [-0.06, 0.48]. That pool is exhausted at 8+, as the rater felt.
+
+Z8, popularity (follower counts parsed for all 168; median about 400,000): log followers rise with Instagram's
+count, Spearman **+0.14, one-sided p = 0.03 -> supported**; with its full ranking (count, then mean position)
++0.30 (p < 0.001). The model leans the other way (-0.24). On the 56, followers and rating -0.15; partialling
+followers moves Instagram's -0.18 only to -0.16. Reading: Instagram's ranking favours bigger accounts, as
+friend-of-friend recommenders are known to, but popularity explains little of why it runs against this rater.
+
+**Result, Z5** (job 12717738, `results/gap_ledger.json`). The ledger `experiments/test_ledger.csv` was built from
+this protocol by a separate agent under the rules above (`experiments/test_ledger_build.py` rebuilds it
+identically; its judgement calls are in the notes column, e.g. multi-condition rules kept as one row with the
+larger p, "pick the best" rules as one adopt/not-adopt row). 145 rows: 144 tests ran (35 passed their own rule,
+109 failed), 1 was never run. p came from: the protocol's own p 10, a sign test on split wins 48 (the splits share
+people, so these p are too small), an interval 12, an exact binomial 2; 72 rows give nothing a p can be formed
+from and count as p = 1. At level 0.10: BH 34 discoveries, **BY 27, e-BH 19** (one discovery needs p <= 0.0001
+under BY, e >= 1,440 under e-BH). Some survivors failed their own rule (their p is for a win count while the
+gain fell short), so the claims that stand are those that passed their rule and survive: **21 under BY, 16 under
+e-BH**. Among them: the model predicts held-out ratings (p 1e-9); it beats the LAION aesthetic score; a crowd
+prior plus ratings beats ratings alone; the photo model predicts sexual implication and orders a person's photos
+on it; appearance plus photo predicts sexual attractiveness on fresh people; **the model's top 20 above a random
+20** (p 0.00005, e 204); more of the 17 picks rated 7+ and 8+ than the base rates. **Passed their own rule but
+survive neither BY nor e-BH**: the model's top 20 above Instagram's (p 0.0054, e 6.6), the photo-set ordering
+51/80 (p 0.0092), the exposure stand-in comparisons, the SCUT prior on the user's splits, and the encoder
+adoptions decided by a CV margin with no spread (p = 1 by construction). Nulls: 6 of the 109 failures have an
+interval for the effect; the other 103 say "not shown", not "absent". The win-count survivors (crowd-weight
+variants, herding on SCUT) rest on dependent splits and are weaker than their p; the tests that bear on the gap
+(held-out test, model vs random, model vs Instagram, photo ordering) are on independent people.
+
+**Overall reading.** The gap the rater sees is real in direction and now measured over the whole candidate pool:
+Instagram's similar-accounts ranking runs against the rater's taste (design-weighted -0.31 [-0.51, -0.05] over the
+168), while the model trained on their ratings tracks it (0.55 [0.28, 0.76]); the rater's own follows and the
+crowd sit between them on strangers (0.29 each). It is not "whose data" (own follows do not beat the crowd on
+strangers) but the platform's co-follow signal, which favours bigger accounts, that stands apart. Read against the
+whole record, "the model beats Instagram" is not yet established (BH only); a second and third blind batch with
+the paired contrast set in advance would settle it. On the 19 November scale about 11 [2, 21] people the rater
+would rate 8+ remain among the round-1/2 candidates never shown; round 3's pool holds about none.
+
+## Model versus Instagram: two blind batches a week apart (planned 2026-11-30, 18:19, before picking)
+
+The user, 2026-11-30: "Yes, set it up", to the two blind batches that would settle whether the model beats
+Instagram's similar-accounts ranking, which round 1 passed (p = 0.0054) but which survives only BH in the whole
+record. Code `experiments/replicate_ig.py`; pages `site_igA/`, `site_igB/`, answers `igA_ratings.jsonl`,
+`igB_ratings.jsonl` (cluster, outside the served folders); same page and server as the photo sets
+(`photoset.html` rate screens: up to 12 cut-outs on grey, opaque id, 0-10, skip, "may be under 18", back).
+
+**Candidates.** The round-1/2 discovery candidates never shown on any page: the 309 unrated, age-screened ones
+of the photo sets' pick minus the 80 photo-set people, minus anyone matching, by the same-person rule (SFace,
+2026-11-12), an account shown before (the pool, rounds 1-3, the photo sets); of two candidates that match each
+other the first in a seeded order is kept. Both rankers are the ones of round 1, frozen: the model's discovery
+score (full model on the 407 pool ratings, `discover_scores.json`) and Instagram's similar-accounts ranking
+(`discover.ig_rank` on `links/chain.json`: count of the user's follows naming the person, then mean position).
+Round 3's candidates are left out: their Instagram signal is a different list. These candidates have already
+lost round 1's and round 2's top picks of both rankers, so both rankers choose from what is left.
+
+**Batches.** The candidates are split at random (seed 20261201) into halves A and B. From each half: 45 drawn
+uniformly at random, plus the model's top 8 and Instagram's top 8 within that half (people in two of these
+lists are shown once), in a seeded random order; about 55-60 screens each. Batch B also shows 10 of batch A's
+uniform people again (drawn now), for a week-apart repeat. Batch A opens now; batch B opens on or after
+2026-12-07. All people, arms and predictions of both batches are frozen now (SHA-256 below), before any rating.
+
+**Primary test (H1).** On each batch's uniform people: D = Spearman(model, rating) - Spearman(Instagram ranking,
+rating). One-sided bootstrap p (10,000 resamples of people, p = (count of D* <= 0 + 1) / 10,001), e-value by the
+calibrator e = (1 - p + p ln p) / (p (ln p)^2). Combined over the two independent batches: e = e_A x e_B, and
+Fisher's p for reference. Rule: "the model ranks the rater's taste better than Instagram's similar-accounts
+ranking" is **established** if this new hypothesis, added as row 146 of `test_ledger.csv` with e = e_A x e_B,
+is a discovery of e-BH at level 0.10 over the whole record (the other rows as in Z5), and **not established**
+otherwise. Looking at batch A before batch B is allowed (e-values stay valid under optional continuation); the
+decision is made once, after B. Power (normal approximation, n = 45 per batch): near 1 if D is about 0.8 (the
+pool-wide 0.55 vs -0.31 of Z3); about 0.3 if D is 0.4.
+
+**Secondary (H2, round 1's rule).** Model's top 8 above Instagram's top 8 in each batch: one-sided Mann-Whitney;
+reported with Fisher's combination; no decision.
+Also reported: on the uniform people, the pool share rated 7+ and 8+ per half (PPI++, model score as the
+prediction); the 10 week-apart repeats (Spearman, mean change); people answered "may be under 18" are dropped
+everywhere. After batch B: a private page with the handles of everyone rated 7+ (as on 2026-11-30).
+
+**Record** (2026-11-30, job 12717983, `replicate_ig.py pick`, before any rating). 309 candidates, 229 never shown,
+224 kept (4 passed over as the same person as an account shown before, 1 as the same person as another
+candidate). Halves of 112. Batch A: 45 uniform, model top 8, Instagram top 8 (1 person in both), 53 screens.
+Batch B: 45 uniform, model top 8, Instagram top 8 (none in both), 53 people plus the 10 repeats from A, 63
+screens. Frozen `results/ig2_pred.json` SHA-256 `7fc036b48b3f578849a645b2deb156c62c0f64ca4c8e7c225505aa432553a0aa`;
+private map `results/ig2_map.json`; pages `site_igA/`, `site_igB/`.
+
+**Interim, batch A** (2026-11-30, job 12719058; all 53 rated, no skips, nobody marked under 18; frozen file
+checked unchanged; no decision until batch B). The ratings used only 5, 6 and 7 (16, 27, 10). On the 45 uniform
+people: model **0.62**, Instagram's ranking **0.10**; D = **0.52** [0.19, 0.84], one-sided p = 0.0012, e = **18.3**.
+Secondary: model's top 8 mean 6.5 vs Instagram's top 8 6.0 (Mann-Whitney p = 0.14). Half A: rated 7+ 16% [9%,
+23%] (about 18 of 112), none 8+. What B needs: with this row the 20th e-BH discovery, the bar is about
+145 / (0.1 x 20) = 72.5, so e_B of about 4 or more (p_B about 0.012 or less).
+
+## Is the latent space the limit? A learning curve (planned 2026-11-30, 19:01, before running)
+
+The user, 2026-11-30: "it might have to do with whether we are having the right latent space?", then "Yes, run
+it" to a learning curve. Question: is the gap between the model and the rater's taste set by what the image
+codes can represent (accuracy flattens below the rater's ceiling as ratings grow) or by the number of ratings
+(still rising at the most ratings available)? No new ratings. Code `experiments/learning_curve.py`; results
+`results/learning_curve.json` (cluster).
+
+**Design.** All rated pool people (first ratings of 2026-11-12). 20 splits (seed 20261203): 30% of the
+same-person groups held out for evaluation, 70% training. Within each split the training people are put in a
+random order and the model is fitted on the first n: n = 25, 50, 71, 100, 142, 200, all (about 285), and the
+nested half of all for the last doubling. Model: the adopted full model (photo-level ridge on L-14 and SigLIP
+no-clothing and owner-face codes plus the person's SFace mean; person score = mean over photos), its strength
+chosen per fit from {1e3, 3e3, 1e4, 3e4, 1e5} by 5-fold grouped CV on the n training people. Measure: Spearman
+with the held-out ratings. The same curve for L-14 codes alone (secondary).
+
+**Rules.** G = Spearman(all) - Spearman(half of all), mean over the 20 splits, 95% bootstrap interval over
+splits. Asymptote r_inf from a fit of r(n) = r_inf - b n^(-c) (c in [0.05, 2]) to the split-mean curve, 95%
+interval by resampling splits. Reading:
+- **more ratings would still help** if G >= 0.02 and its lower bound > 0;
+- **flattened** if G's upper bound < 0.02; then **the limit is not the number of ratings** if also r_inf's upper
+  bound is below 0.83 (the ceiling from the rater's week-apart consistency);
+- **unclear** otherwise.
+A flat curve cannot tell the latent space apart from information that is not in the photos at all (knowing who
+someone is) or from day-to-day noise beyond the ceiling's; it says only that more ratings of this kind will not
+close the gap.
+Also reported: the model's Spearman among held-out people rated 5-7 at full n, against the within-band ceiling
+(37 of the 40 week-apart repeats were rated 5-7, so 0.694 is about the within-band consistency, ceiling 0.83), and
+batch A's 0.62 on 45 strangers rated 5-7.
+
+**Result** (2026-11-30, job 12719296, `results/learning_curve.json`; 20 splits, about 285 training and 122 held-out
+people each). Full model, mean held-out Spearman by training people: 25: 0.41, 50: 0.53, 71: 0.58, 100: 0.62,
+142: 0.66, 200: 0.69, 285: **0.72** [0.64, 0.79 across splits]. Last doubling G = **+0.059** [0.040, 0.081];
+19 of 20 splits rising. Fitted asymptote 0.89 [0.77, 1.00] (c = 0.42). Reading: **more ratings would still help**;
+the curve shows no sign of the latent space capping it yet, and the asymptote cannot be told from either ceiling
+(0.83 week-apart, 0.93 within a session). L-14 alone: 0.66 at 285, G +0.063 [0.038, 0.090], asymptote 0.85
+[0.70, 1.00]; the full model's other codes add about 0.05 at every size. On the fitted curve each further
+doubling adds less: about 0.76 at 570 people and 0.80 at 1,140 (extrapolated, wide uncertainty).
+Within the 5-7 band (about 88 held-out people per split): full model 0.59, 71% of the within-band ceiling of 0.83
+(L-14 alone 0.52, 62%); batch A's strangers, all rated 5-7: 0.62. The model is somewhat weaker on fine
+distinctions inside the band than across the whole scale, but not stuck there.
+
 ## Changes
 
 - 2026-11-12, before any photo was downloaded or rated: pool size set to about 400 accounts
