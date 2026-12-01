@@ -1,6 +1,6 @@
 # Taste from few ratings
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24447448.svg)](https://doi.org/10.5281/zenodo.24447448)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24447447.svg)](https://doi.org/10.5281/zenodo.24447447)
 
 **Learn one person's taste in other people's appearance from about 40 ratings, using open image models.**
 
