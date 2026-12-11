@@ -1823,6 +1823,21 @@ Secondary: model's top 8 mean 6.5 vs Instagram's top 8 6.0 (Mann-Whitney p = 0.1
 23%] (about 18 of 112), none 8+. What B needs: with this row the 20th e-BH discovery, the bar is about
 145 / (0.1 x 20) = 72.5, so e_B of about 4 or more (p_B about 0.012 or less).
 
+**Batch B and decision** (2026-12-11; opened after the reminder of 2026-12-07 had passed unanswered; frozen file
+checked unchanged before opening; all 63 screens rated, 2 redone with Back, no skips, nobody marked under 18;
+answers file SHA-256 begins `5f9cb691`; scored once, job 13072035, `results/ig2_eval.json`, the batch-A-only file
+kept as `ig2_eval_A_only.json`). Ratings used 5-8 (14, 34, 12, 3). On the 45 uniform people: model **0.50**,
+Instagram's ranking **0.07**; D = **0.44** [0.10, 0.77], one-sided p = 0.0054, e = **6.6** (above the about 4
+needed). Combined e = 18.3 x 6.6 = **120** (Fisher p = 0.00008). Over the whole record (145 tests with this row)
+e-BH at 0.10 makes 22 discoveries (threshold 65.9) and this row is one of them; BY agrees (28, row included).
+**H1 decision: established** -- the model ranks the rater's taste better than Instagram's similar-accounts
+ranking. Secondary H2: model's top 8 mean 6.5 vs Instagram's top 8 6.1 (p = 0.25; Fisher over both batches
+p = 0.15), not shown: the model's own top picks are not clearly rated above Instagram's. Half B: rated 7+ 28%
+[18%, 38%] (about 31 of 112), 8+ 6% [1%, 12%] (about 7). Week-apart repeats (10 people from A): Spearman 0.43,
+mean change 0.0, all 10 within one point (with ratings spanning only 5-7, rank agreement is a weak measure here).
+Private page of the 24 people rated 7+ across both batches: `replicate_ig.py reveal`, `site_ig_reveal/`, served
+on the same port (8779).
+
 ## Is the latent space the limit? A learning curve (planned 2026-11-30, 19:01, before running)
 
 The user, 2026-11-30: "it might have to do with whether we are having the right latent space?", then "Yes, run

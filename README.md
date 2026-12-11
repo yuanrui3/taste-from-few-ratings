@@ -54,9 +54,10 @@ held-out people, and the last doubling still adds +0.06 [0.04, 0.08], so more ra
 rater's follows. Over all 168 scored candidates of the first round (estimated from a blind batch with a random arm),
 Instagram's similar-accounts ranking runs against the rater's taste (Spearman -0.31 [-0.51, -0.05]) while the model
 tracks it (0.55); a model of whom the rater follows and a crowd beauty model sit between (0.29 each on strangers).
-Instagram's ranking favours accounts with more followers. In a replication, 45 random strangers: model 0.62,
-Instagram 0.10; read across all 144 tests of the record, "model beats Instagram" is not yet established, and a
-second blind batch, frozen in advance, will decide it.
+Instagram's ranking favours accounts with more followers. In a replication of two blind batches a week apart,
+frozen in advance (45 random strangers each): model 0.62 and 0.50, Instagram 0.10 and 0.07. Read across all 145
+tests of the record, "the model ranks the rater's taste better than Instagram's similar-accounts ranking" is
+established; the model's own top picks are not shown to beat Instagram's.
 
 **Groups the rater rarely rated.** On 160 research portraits rated afterwards (predictions frozen
 before rating), the face model ranked men at about 0.41 and Black people at about 0.26, against
