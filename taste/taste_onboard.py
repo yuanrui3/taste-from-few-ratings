@@ -82,11 +82,13 @@ def main():
     users, X, z, order = setup(a.root)
     if a.cmd == "export":
         # Gram matrix of the standardized image codes: enough for ridge in kernel form in the page.
+        # Eight decimals: at four, two neighbours in the top 24 swapped at 40 ratings (PROTOCOL.md).
+        X = X.astype(np.float64)
         ids = json.load(open(os.path.join(a.root, "split/rate_ids.json")))
         R = json.load(open(os.path.join(a.root, "split/ratings_effective.json")))["first"]
         keep = [i for i, u in enumerate(users) if u in ids]
         G = X[keep] @ X[keep].T / X.shape[1]
-        out = {"ids": [ids[users[i]] for i in keep], "gram": [[round(float(v), 4) for v in row] for row in G],
+        out = {"ids": [ids[users[i]] for i in keep], "gram": [[round(float(v), 8) for v in row] for row in G],
                "crowd": [round(float(z[i]), 4) for i in keep], "k_blend": K_BLEND, "dim": int(X.shape[1]),
                "probes": [ids[users[j]] for j in order if users[j] in ids],
                "earlier": {ids[users[i]]: R[users[i]] for i in keep if users[i] in R}}

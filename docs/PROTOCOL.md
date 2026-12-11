@@ -1865,6 +1865,57 @@ Within the 5-7 band (about 88 held-out people per split): full model 0.59, 71% o
 (L-14 alone 0.52, 62%); batch A's strangers, all rated 5-7: 0.62. The model is somewhat weaker on fine
 distinctions inside the band than across the whole scale, but not stuck there.
 
+## Does four-decimal rounding in the onboarding export change the shortlist? (planned 2026-12-11, 15:23, before running)
+
+Outside note (pasted by the user, 2026-12-11): `taste_onboard.py export` rounds the Gram matrix to four
+decimals; the page centres the rated block, adds the ridge a = alpha / dim and inverts it. Weyl's bound puts
+the eigenvalue shift at most at the rounding error's norm, which for 40 ratings (n x 0.00005 = 0.002) is above
+the smallest ridge on the grid (0.1 / 1536 = 0.000065). On synthetic near-collinear cases the note saw four
+decimals change the top three in 26 of 100. It proposes this replay on the real data. (Its link to "the
+existing 20-rating check" points at the wrong lines; the check is in "Onboarding page" above: rank agreement
+0.99999 between page and Python.)
+
+What is fixed: the exported crowd scores, ids, herding order, k = 20 and the page's model, ported line by line
+to Python (centred kernel ridge, leave-one-out choice of alpha over the same 25 values, Gauss-Jordan inverse,
+rank blend, stable sort by score). Only the Gram matrix changes: full precision (recomputed with
+`taste_onboard.py`'s own setup), rounded to eight decimals, and rounded to four. First the four-decimal
+version is compared with the saved `results/onboard_data.json` to confirm the recomputed matrix is the one
+the page uses. Ratings: the user's earlier ratings of the first 20 and first 40 herding people (the probes
+the page shows, in its order).
+
+Measured for each prefix and precision: the chosen alpha; the page's top 24 and bottom 12 against full
+precision (same people in the same order, and as sets); the largest score difference; and for every alpha on
+the grid the smallest eigenvalue of the centred rated block plus the ridge.
+Rule (fixed now): four decimals stay if, at both 20 and 40 ratings, the top 24 and bottom 12 are the same
+people in the same order as at full precision and every fitted matrix is positive definite at all three
+precisions. Otherwise the export moves to eight decimals, kept only if eight decimals then meet the same
+rule. Script `experiments/precision_replay.py`, login node, no GPU, no new ratings.
+Implementation note (15:41, after a first run had printed): the image codes are stored as float32, so the
+first run's "full precision" matrix was float32 (about seven digits), which made the eight-decimal arm the
+same matrix. All arms met the rule in that run. Rerun with the product taken in float64 as full precision;
+design and rule unchanged.
+
+Results (`results/precision_replay.json`; the float32 run kept as `precision_replay_float32.json`). The
+recomputed matrix is the page's: same 412 ids, and rounded to four decimals it differs from the saved export
+in 19 of 169,744 entries, each by one unit in the last place (float32 rounding at the boundary). One probe has
+no earlier rating and is skipped, so the prefixes are the first 20 and 40 rated probes. All 12 fitted
+settings (2 prefixes x 3 precisions, every alpha on the grid) are positive definite: the centred block's
+second-smallest eigenvalue is 0.28 at 20 ratings and 0.18 at 40, 500 to 1,200 times the four-decimal rounding
+error (centred norm 0.00023 and 0.00035). Centring keeps the one exactly-zero direction exact, so Weyl's
+worst case does not bite on these people.
+- 20 ratings: alpha 3162 at every precision; top 24 and bottom 12 identical at all three; four decimals change
+  11 of 392 places (the order of people outside both lists), largest score change 0.0013.
+- 40 ratings: alpha 178 at every precision; eight decimals identical to full; four decimals swap two
+  neighbours in the top 24 (places 22 and 23, same set), bottom 12 identical, 37 of 372 places move, none by
+  more than two, largest score change 0.0018.
+**Four decimals fail the rule** (by the one swap); eight decimals meet it. `taste_onboard.py export` now
+takes the product in float64 and writes eight decimals; re-exported, its whole ranking matches full precision
+at both 20 and 40 ratings (score difference 0.0, alpha the same). The page's data file grows from 1.28 to
+1.95 MB; the old export is kept as `results/onboard_data_4dp.json`. In practice the change is tiny: one
+adjacent swap near the bottom of the top 24. Side finding: the first run, which did the centring in float32,
+picked alpha 0.1 at 40 ratings instead of 178, so the page's float64 arithmetic matters more than the export's
+decimals.
+
 ## Changes
 
 - 2026-11-12, before any photo was downloaded or rated: pool size set to about 400 accounts
@@ -1906,3 +1957,6 @@ distinctions inside the band than across the whole scale, but not stuck there.
   figures (the plan's consistency sentence, the main result's 72%, the latent-gaps section's 0.93) now
   say that the ceiling across sessions is about 0.83, and that 0.668 is 80% of it. The poster's
   ceiling label now gives both figures.
+- 2026-12-11: `taste_onboard.py export` writes the Gram matrix with eight decimals (product in float64)
+  instead of four, by the rule in "Does four-decimal rounding in the onboarding export change the
+  shortlist?": at 40 ratings four decimals swapped two neighbours in the page's top 24.
