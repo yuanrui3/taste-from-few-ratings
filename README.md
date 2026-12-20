@@ -76,7 +76,8 @@ portrait ratings added as training data (details in the poster and [the protocol
    image models' latent space picks whom to rate first; a crowd model on face-recognition codes
    (which ignore lighting and make-up) carries over from studio faces to everyday photos.
 4. **Private by design.** The onboarding page fits the model inside the browser from a
-   similarity matrix; ratings never leave the device. No social-media metadata is used.
+   similarity matrix; ratings never leave the device. No social-media metadata is used. (The browser
+   extension also learns a per-account effect, inside the browser.)
 5. **Pre-registered, with the negative results kept**: around fifty tests, most of which did not
    pass their rule, are listed with their numbers.
 
@@ -123,6 +124,38 @@ Run every `--prefetch` step (model downloads) where there is internet before sub
 jobs; compute nodes often have none. `gpu_job.sh` takes your allocation and partition from
 `sbatch -A … -p …`.
 
+## In your own feed: a browser extension
+
+[`taste/extension/`](taste/extension) puts a light version of the model under each post on instagram.com (Chrome on a
+computer, not the phone app). It shows a guess, takes your 0–10 rating **of the post**, not of the person, and learns
+after every rating. The highest fifth of recent guesses get coloured edges. Everything runs inside the browser: no
+server, no API, and no ratings or pictures leave the computer.
+
+| What was measured | Result |
+| --- | --- |
+| Starting guess on new people (one image model, whole picture) | 0.515 (full model: 0.68) |
+| On 380 photos rated one by one: starting guess alone → after 160 ratings | 0.354 → 0.427 |
+| Adults' photos wrongly held back by the under-18 check | 16% |
+| Photos described as teens / children that the check catches (COCO) | 94% / 99.9% |
+
+**How well it does on real posts is not known yet.** One post in three hides its guess until you rate it, and the popup
+reports accuracy on those after 100 ratings. Videos are judged from up to 8 frames; captions and sound are ignored.
+
+The repository holds the code only. The weights come from your own ratings, so build them first (steps 1–6 above):
+
+1. `sbatch … code/taste/gpu_job.sh code/taste/experiments/feed_light.py all .`, then copy `clip_l14_fp16.onnx` (about
+   600 MB) and `taste.json` from `results/feed_ext/` to `taste/extension/assets/`.
+2. Better under-18 check (recommended): put the COCO 2017 zip files (train, val, annotations) in a folder, run
+   `experiments/feed_screen.py . <that folder>` the same way, and copy `screen.json` to `assets/` too. Without it the
+   extension falls back to a simpler check that held back 29% of adults' photos.
+3. From the npm package `onnxruntime-web` (1.22), copy `ort.webgpu.min.mjs`, `ort-wasm-simd-threaded.jsep.mjs` and
+   `ort-wasm-simd-threaded.jsep.wasm` from `dist/` to `taste/extension/vendor/`.
+4. In `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and pick `taste/extension`.
+
+It reads only posts you scroll to (and about one ahead), and never scrolls, clicks, likes, follows or opens pages for
+you. Instagram restricts automated use of its site, so using it is your own decision and risk. Not affiliated with
+Instagram or Meta. Keep `assets/taste.json` private: it is a model of your taste.
+
 ## Use it responsibly
 
 - **Only photos you may use, of people who would not object.** The first study used public
@@ -131,6 +164,8 @@ jobs; compute nodes often have none. `gpu_job.sh` takes your allocation and part
   make decisions about anyone (hiring, admission, moderation, matching without consent).
 - **It learns one person's taste, including its biases.** A rater who rarely saw a group will be
   modelled poorly for that group (measured above). It is not a measure of anyone's worth.
+- **Never score minors.** The extension holds back posts that may show someone under 18. The check is not perfect
+  (it missed about 1 in 17 photos described as teens), so do not loosen it or lean on it alone.
 - Keep data folders outside the repository (`.gitignore` excludes the usual ones).
 
 ## Models and data
@@ -147,6 +182,7 @@ MEBeauty (research only; used for the group tests).
 ```
 taste/                pipeline scripts, rating and onboarding pages (rate.html, onboard.html)
 taste/experiments/    one-off studies; each has a section in docs/PROTOCOL.md
+taste/extension/      Chrome extension: guesses, highlights and 0–10 ratings on feed posts
 idscore/              face detection / recognition and clothes-parsing helpers used by the pipeline
 docs/PROTOCOL.md      lab notebook: rules written before each test, then the result
 docs/EXPERIMENTS.md   every experiment, its question and its outcome
