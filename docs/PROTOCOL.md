@@ -2080,6 +2080,69 @@ photos of minors as people described them, so the catch rate can be measured, no
   after the fact, not a passed test. Limits: captions are not ages, COCO is not Instagram, and about 1 teen in 17
   among these photos gets past. "It's an adult" still clears an account, the child screen is unchanged.
 
+### Reading the feed ratings (planned 2026-12-27, before the export is read; `experiments/feed_read.py`)
+
+The user: "I graded many more using the extention, are you able to retrieve my updated preference?" The ratings
+live only in the user's Chrome; the popup's "Save a copy" writes them to a file, which goes to the cluster and is
+read there once. Output: numbers only, no post ids, account names or links.
+
+- **The two fixed checks, as set above.** (1) Spearman between the guess on record and the rating, on hidden posts,
+  against the same for the starting guess, with 2,000-resample intervals and the paired difference; read only if
+  there are at least 100 hidden ratings. (2) Mean rating of hidden posts that would have been highlighted against
+  the other hidden posts (10 or more on each side, one-sided Mann-Whitney). Highlights stay only if the first is
+  higher. A fold-away mode for low guesses is offered as tested only if check 2 holds.
+- **Descriptive, not tests.** Counts, rating spread, days covered; check 1 in thirds of time (does it improve as it
+  learns?); on hidden posts, the share of posts rated 7 or more that were highlighted, which is what a fold-away mode
+  would keep; ridge on post codes alone, 5-fold by account, to show how much the codes carry; what kinds of posts
+  rate high: k-means (k = 8) on the codes, each group named by the two text phrases most typical of it, and the
+  Spearman of each of about 45 fixed phrases with the rating; how the post taste carries back to people: ridge on
+  the feed ratings scoring the pool's whole photos, against the pool ratings.
+
+**First read (2026-12-27; job 13680059, `results/feed_read.json`).** The file held 61 rated posts (19 to 27 December,
+39 of them on the 20th), 24 with the guess hidden, from 49 accounts; 54 show a person, 14 are videos read from 2 or more
+frames. All ratings are 5 to 9 (mean 6.9, sd 1.0; 6, 14, 24, 15, 2 posts at 5, 6, 7, 8, 9).
+
+- **Checks 1 and 2: not read**, 24 of 100 hidden ratings (4 would-be highlights, 20 others).
+- **Codes alone**, 5-fold by account: 0.28 (strength 1e3). The starting guess on all 61: 0.20. On posts whose guess
+  was visible the model reaches 0.42, but a visible guess can pull the rating.
+- **Phrases.** Almost every phrase correlates positively with the rating (top: professional fashion photo shoot 0.61,
+  casual phone snapshot 0.49, concert 0.47); only fitness or gym is clearly negative (-0.30). A part shared by all
+  phrases, so the phrase against the post's mean over phrases was added after this read (below).
+- **Groups** (k-means 8, sizes 1 to 18; names are the two most typical phrases, rough labels): close-up face or makeup,
+  14 posts, mean 7.3; film scene or dress, 5, 7.6; fashion shoot or dress, 6, 7.2; couple or film scene, 7, 7.1;
+  travel or mountains, 5, 6.6; fitness or quote, 18, 6.6; beach or travel, 5, 6.2; one post at 5.
+- **Back to people.** Ridge on the 61 feed ratings scores the 407 pool people at 0.17 against their ratings.
+- **Phrases against the post's mean (added after the first read; job 13680139).** The mean over all 45 phrases alone
+  gives 0.42, the shared part. Relative to it, higher: professional fashion photo shoot 0.54, casual phone snapshot
+  0.42, concert 0.38, makeup or skincare 0.29, party or nightclub 0.28, mirror selfie 0.28, woman in a dress 0.25,
+  selfie of a woman 0.25; lower: fitness or gym -0.47, screenshot of text -0.39, anime -0.33, mountain landscape
+  -0.31, person dancing -0.29, sports match -0.28, quote on a plain background -0.26, video game -0.26.
+- **Limits.** 61 posts and a four-point range. At n = 61 a Spearman must reach about 0.25 to be told from zero at
+  p 0.05, and 45 phrases were tried, so single phrases are impressions, not findings.
+
+### Only posts above a threshold (2026-12-27, version 0.3.0)
+
+The user: "i am asking you to make sth that only takes Instagram feeds above a threshold". Built before check 2 could
+be read, at the user's request, so it is labelled untested in the popup. A popup switch, "Only show posts guessed at
+least N" (N starts where the highest fifth of the last 100 guesses begins, to the nearest half point, until the user
+picks one). A post whose guess, as shown to one decimal, is under N folds to its bar ("Folded: guess 5.8, under 6.5")
+with a Show button; a rated post goes by the user's own rating instead; pictures not scored by rule (age unclear,
+children) fold too. Instagram still loads every post: the extension only hides what is already on the page.
+
+- **Check posts.** With the switch on, only one post in ten (hidden-guess posts whose id hashes to 3 of 10) stays open
+  whatever its guess, guess hidden until rated. The other hidden-guess posts show their guess, since folding would
+  give it away, and their ratings are saved as shown. So check 1 and check 2 keep a random sample.
+- **Scoring ahead.** With the switch on, pictures the page has already loaded up to 2.5 window heights below are scored
+  early, so that low posts fold before they are reached (otherwise about one post ahead). Nothing is fetched.
+- **Test** (throwaway Chrome, mock page, 24 posts): no post on the wrong side of the threshold, folded posts 39 px with
+  the picture hidden, check posts open, Show opens a post and a rating keeps it open, switching off unfolds all.
+  Not yet seen on the real page.
+- **Ads** (the user: "so there is no way to shrink adds"). A popup switch "Fold ads" (on by default): a post with a text
+  "Ad" or "Sponsored" (or the same words in a few other languages) near its top folds to "Folded: ad" with a Show button,
+  whatever the other switches. Ads are never scored or rated. Mock test: both fake ads folded (with and without a post
+  link), a caption containing the word left alone, Show and the switch work. On the real feed the first version looked
+  only for "Sponsored" and missed an ad: Instagram's label is now "Ad" under the account name, so "Ad" was added.
+
 ## Changes
 
 - 2026-11-12, before any photo was downloaded or rated: pool size set to about 400 accounts

@@ -65,6 +65,7 @@ function look(code) {
 const hash = (t) => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const row = (r) => ({ z: r.z, h: r.person ? 1 : 0, g: r.guess, acct: hash(r.acct), y: r.y });
 const hidden = (id) => hash(id) % 3 === 0;
+const check = (id) => hidden(id) && hash(id + "/check") % 10 < 3; // with "only posts above": one post in ten stays open at random, guess hidden
 
 // ---- highlights: a guess in the top fifth of the last 100 posts scored, and at least 5 ----
 const rescore = () => recent.forEach((r) => { r.s = learner.predict({ z: r.z, h: r.person ? 1 : 0, g: r.guess, acct: r.a }); });
@@ -82,6 +83,7 @@ async function pixels(m) {
 
 const does = {
   fit: async () => T.fit,
+  scores: async () => recent.map((r) => r.s), // guesses on the last 100 posts scored, for the popup
   async score({ id, acct, ...m }) {
     let z = m.z ? z64.dec(m.z) : null, k = z ? (m.k ?? 1) : 0; // a known picture keeps its code; frames of one video are averaged
     if (m.rgb || m.url) { await startNet(); const e = await encode(await pixels(m)); z = z ? z.map((v, i) => (v * k + e[i]) / (k + 1)) : e; k++; }
@@ -90,7 +92,7 @@ const does = {
     if (l.young && !(await store("readonly", (s) => s.get(acct), "adults"))) return { id, z: z64.enc(z), k, ask: true };
     const n = learner.rows.length, show = l.person ? (T.show_from_start || n >= 20) : n >= 1;
     const s = learner.predict({ z, h: +l.person, g: l.guess, acct: hash(acct) }); if (show) await remember(id, acct, z, l, s);
-    return { id, z: z64.enc(z), k, person: l.person, guess: l.guess, score: s, show, hidden: hidden(id), top: show && top(s), n };
+    return { id, z: z64.enc(z), k, person: l.person, guess: l.guess, score: s, show, hidden: hidden(id), check: check(id), top: show && top(s), n };
   },
   async rated({ ids }) { const s = new Set(ids); return Object.fromEntries((await all()).filter((r) => s.has(r.id)).map((r) => [r.id, { y: r.y, score: r.score, show: r.shown || r.hidden }])); },
   async rate({ id, acct, y, post }) {

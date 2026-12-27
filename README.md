@@ -141,6 +141,12 @@ server, no API, and no ratings or pictures leave the computer.
 **How well it does on real posts is not known yet.** One post in three hides its guess until you rate it, and the popup
 reports accuracy on those after 100 ratings. Videos are judged from up to 8 frames; captions and sound are ignored.
 
+Two switches in the popup fold posts down to a one-line bar with a Show button: **Only show posts guessed at least N**
+(untested until that accuracy check is in: one post in ten stays open at random, guess hidden, so the check keeps a
+random sample) and **Fold ads** (posts labelled "Ad" or "Sponsored"). Instagram still loads every post; the extension
+only hides what is already on the page. "Save a copy" in the popup exports your ratings, and
+`experiments/feed_read.py ROOT FILE` reads them.
+
 The repository holds the code only. The weights come from your own ratings, so build them first (steps 1–6 above):
 
 1. `sbatch … code/taste/gpu_job.sh code/taste/experiments/feed_light.py all .`, then copy `clip_l14_fp16.onnx` (about
@@ -152,7 +158,8 @@ The repository holds the code only. The weights come from your own ratings, so b
    `ort-wasm-simd-threaded.jsep.wasm` from `dist/` to `taste/extension/vendor/`.
 4. In `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and pick `taste/extension`.
 
-It reads only posts you scroll to (and about one ahead), and never scrolls, clicks, likes, follows or opens pages for
+It reads only posts you scroll to (and about one ahead; with the threshold switch on, pictures already loaded up to
+2.5 window heights ahead), and never scrolls, clicks, likes, follows or opens pages for
 you. Instagram restricts automated use of its site, so using it is your own decision and risk. Not affiliated with
 Instagram or Meta. Keep `assets/taste.json` private: it is a model of your taste.
 
