@@ -2143,6 +2143,50 @@ children) fold too. Instagram still loads every post: the extension only hides w
   link), a caption containing the word left alone, Show and the switch work. On the real feed the first version looked
   only for "Sponsored" and missed an ad: Instagram's label is now "Ad" under the account name, so "Ad" was added.
 
+### Posts popping in and out (2026-12-28, version 0.3.1)
+
+The user: "you need to seriously debug this extention", "things are just popping up and off". Looked at in the user's own
+Chrome (scrolling and reading the page only; no ratings or other clicks).
+
+- **What was wrong.** Instagram keeps about seven posts on the page and stands in for the others with padding of the
+  height each had when it left. Version 0.3.0 folded a post only some time after it appeared (a 250 ms wait, then
+  scoring), so a folded post that came back appeared at full height (about 800 px where Instagram had kept 39) and folded
+  again a moment later: the page jumped and jumped back, and Instagram swapped posts in and out trying to keep up. A
+  post whose guess arrived while it was on screen also collapsed in front of the user. Chrome's layout-shift measure on
+  the real feed, 25 s of scrolling down and up: 1.7 in 7 jumps of 0.22 to 0.27 each (0.25 in total counts as poor).
+  The fold mark was also set again on the same posts every 0.4 s, and bars appeared and vanished at two thirds of the
+  window.
+- **Fix.** A post gets its bar and fold in the same task in which it is added, before the browser draws it, so
+  Instagram measures the height it keeps. A post folds or unfolds by itself only while it is wholly below the window;
+  on screen or above, its shape changes only when the user asks (Show, the switches, "It's an adult"). A guess that
+  arrives late leaves the post open with its guess shown. With the switch on, posts below the window are scored
+  first. Marks are set only when they change. Bars are dimmed and not clickable until the post reaches the upper part
+  of the window, instead of hidden. Pictures never scored (children) keep a "Not scored" bar instead of losing it.
+- **Ratings.** A second click on the chosen number used to remove the rating, so a double click saved nothing; it now
+  keeps it, and a small × removes a rating. This may explain part of the gap between the ratings the user remembers and
+  the 61 in the saved copy; it cannot be checked afterwards.
+- **Test** (throwaway Chrome, a mock feed that keeps only posts near the window and pads the rest with the heights it
+  measured, 40 posts, threshold at the median guess, 45 wheel steps down and 45 up): layout shift 2.59 in 20 jumps and
+  21 folds on screen with 0.3.0; 0.000, no jumps and no folds on screen with 0.3.1. Of 28 posts as they came into view,
+  none was open with a guess under the threshold. The ad test passes as before.
+- **"I can no longer rate" (version 0.3.2, the same day).** After the extension was reloaded, the user's Instagram tab
+  showed "No guess" with the numbers greyed out on every new post. Chrome does not put the new script into pages that
+  are already open, and the old copy left on the page can no longer reach the extension, so scoring failed four times
+  and rating, which needs the post's code, stayed off. A freshly loaded tab scored and took ratings normally. Now the
+  old copy notices this on its next try and every bar says "Reload this page", numbers off. Throwaway Chrome test: the
+  extension reloaded under an open page; after one click, and on new posts, all bars said so. No rating was lost: the
+  clicks on that page could not have been saved.
+- **The page pulled back (version 0.3.3, the same day).** On the real feed with 0.3.1, Chrome's layout-shift score was
+  0, but scrolling stalled: steps of 500 px stuck near 2,200 px, because every time Instagram swapped the two top posts
+  for two new ones the page jumped back by about one post's height (765 px), and Instagram then swapped them back. No
+  script scrolled the page and no post moved; Chrome's scroll anchoring did it, and only with folded posts in the feed
+  (with folds hidden in my tab: 8 steps reached 4,000 px with no pull-back; with them: 1,962 px every time). Turning
+  anchoring off for the feed column, or for all posts, fixed it; turning it off only for folded posts, only for open
+  posts, or only for the bars did not. Now the feed column holding a folded post has `overflow-anchor: none`. Tested in
+  the user's Chrome by putting the same rule into a page by hand: 14 steps down reached 7,000 px and back up to 0 with no
+  pull-back and layout shift 0 both ways (2,200 px and six pull-backs without it). No buttons were pressed. The mock
+  feed test is unchanged (it has no anchoring).
+
 ## Changes
 
 - 2026-11-12, before any photo was downloaded or rated: pool size set to about 400 accounts

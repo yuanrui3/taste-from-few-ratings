@@ -146,6 +146,8 @@ Two switches in the popup fold posts down to a one-line bar with a Show button: 
 random sample) and **Fold ads** (posts labelled "Ad" or "Sponsored"). Instagram still loads every post; the extension
 only hides what is already on the page. "Save a copy" in the popup exports your ratings, and
 `experiments/feed_read.py ROOT FILE` reads them.
+After reloading the extension in `chrome://extensions`, reload any Instagram tab that was open: Chrome leaves the
+old page script there, and its bars then say "Reload this page".
 
 The repository holds the code only. The weights come from your own ratings, so build them first (steps 1–6 above):
 

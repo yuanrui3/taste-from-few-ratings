@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "My taste on Instagram",
-  "version": "0.3.0",
+  "version": "0.3.3",
   "description": "Private: guesses how much you will like each post in your feed, and learns from your 0-10 ratings. Everything runs on this computer.",
   "permissions": ["offscreen", "storage", "unlimitedStorage"],
   "host_permissions": ["https://www.instagram.com/*", "https://*.cdninstagram.com/*", "https://*.fbcdn.net/*"],
