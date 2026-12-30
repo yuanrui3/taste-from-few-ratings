@@ -12,7 +12,7 @@ async function show() {
   const s = await ask("stats");
   checked = s.model === null ? s.hidden : null; pass();
   $("count").textContent = s.n ? `${s.n} post${s.n === 1 ? "" : "s"} rated, ${s.mean.toFixed(1)} on average.` : "No posts rated yet.";
-  $("honest").textContent = s.model === null ? `Accuracy check: ${s.hidden} of 100 hidden-guess ratings so far.`
+  $("honest").textContent = s.model === null ? `Accuracy check: ${s.hidden} of 100 hidden-guess ratings so far.` + (s.unknown ? ` ${s.unknown} from before version 0.3.4 are not counted: it is not known whether their guess had been shown.` : "")
     : `Accuracy on ${s.hidden} hidden guesses: ${s.model.toFixed(2)} (your people ratings alone: ${s.guess.toFixed(2)}; 1 is perfect, 0 is chance).` + (s.top !== null && s.rest !== null ? ` Posts it would have highlighted got ${s.top.toFixed(1)}, the others ${s.rest.toFixed(1)}.` : "");
 }
 const run = (f) => () => f().catch((e) => say("That did not work: " + e.message));

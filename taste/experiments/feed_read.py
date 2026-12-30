@@ -99,41 +99,55 @@ def main(root, path):
         "mean_without_person": r4(y[~person].mean()) if (~person).any() else None,
         "mean_video": r4(y[frames > 1].mean()) if (frames > 1).any() else None,
     }
+    # The checks read blind first ratings. From 0.3.4 (export version 2) the extension keeps each post's first rating with
+    # the guess on record then, blind only if that guess was never drawn before it; changed or removed ratings do not
+    # alter it. Older exports only have the hidden flag, which a switch, a reload or a changed rating could get wrong.
+    if "first" in D:
+        Fb = [f for f in D["first"] if f.get("blind") is True and isinstance(f.get("score"), (int, float)) and isinstance(f.get("guess"), (int, float))]
+        had = {f.get("id") for f in D["first"]}
+        hy, hs, hg = (np.array([float(f[k]) for f in Fb]) for k in ("y", "score", "guess"))
+        ht = np.array([float(f.get("t") or np.nan) for f in Fb]); htop = [f.get("top") for f in Fb]
+        out["counts"].update(cohort="blind first ratings (0.3.4 on)", blind_first=len(Fb),
+                             hidden_unknown=int(sum(r.get("hidden") is True and r.get("id") not in had for r in R)))
+    else:
+        H = np.where(hidden & np.isfinite(score) & np.isfinite(guess))[0]
+        hy, hs, hg, ht, htop = y[H], score[H], guess[H], t[H], [top[i] for i in H]
+        out["counts"].update(cohort="hidden flag (export from before 0.3.4)")
     print("counts", out["counts"], flush=True)
 
     # ---- check 1: honest score on hidden posts ----
-    H = np.where(hidden & np.isfinite(score) & np.isfinite(guess))[0]
+    H = np.arange(len(hy))
     c1 = {"n_hidden_scored": len(H), "read": len(H) >= MIN_HIDDEN}
     if c1["read"]:
-        ys, s, g = y[H], score[H], guess[H]
+        ys, s, g = hy, hs, hg
         (c1["model"], c1["start_guess"], c1["difference"]) = boot(
             [lambda i: rho(s[i], ys[i]), lambda i: rho(g[i], ys[i]), lambda i: rho(s[i], ys[i]) - rho(g[i], ys[i])], len(H))
-        thirds = np.array_split(H[np.argsort(t[H])], 3)
-        c1["by_time_thirds"] = [{"n": len(p), "model": r4(rho(score[p], y[p])), "start_guess": r4(rho(guess[p], y[p]))}
+        thirds = np.array_split(H[np.argsort(ht)], 3)
+        c1["by_time_thirds"] = [{"n": len(p), "model": r4(rho(hs[p], hy[p])), "start_guess": r4(rho(hg[p], hy[p]))}
                                 for p in thirds]
     S = np.where(~hidden & np.isfinite(score))[0]
     c1["shown_posts_model_may_be_pulled_by_the_visible_guess"] = r4(rho(score[S], y[S]))
     out["check1"] = c1; print("check1", c1, flush=True)
 
     # ---- check 2: highlights ----
-    Ht = np.array([i for i in H if top[i] is True], int); Hf = np.array([i for i in H if top[i] is False], int)
+    Ht = np.array([i for i in H if htop[i] is True], int); Hf = np.array([i for i in H if htop[i] is False], int)
     c2 = {"n_top": len(Ht), "n_rest": len(Hf), "read": c1["read"] and len(Ht) >= MIN_SIDE and len(Hf) >= MIN_SIDE}
     if c2["read"]:
-        c2["mean_top"], c2["mean_rest"] = r4(y[Ht].mean()), r4(y[Hf].mean())
+        c2["mean_top"], c2["mean_rest"] = r4(hy[Ht].mean()), r4(hy[Hf].mean())
         g = np.random.default_rng(SEED)
-        d = [y[g.choice(Ht, len(Ht))].mean() - y[g.choice(Hf, len(Hf))].mean() for _ in range(B)]
-        c2["difference"] = [r4(y[Ht].mean() - y[Hf].mean()), r4(np.quantile(d, 0.025)), r4(np.quantile(d, 0.975))]
-        c2["p_one_sided"] = r4(mannwhitneyu(y[Ht], y[Hf], alternative="greater").pvalue)
-        c2["highlights_stay"] = bool(y[Ht].mean() > y[Hf].mean())
+        d = [hy[g.choice(Ht, len(Ht))].mean() - hy[g.choice(Hf, len(Hf))].mean() for _ in range(B)]
+        c2["difference"] = [r4(hy[Ht].mean() - hy[Hf].mean()), r4(np.quantile(d, 0.025)), r4(np.quantile(d, 0.975))]
+        c2["p_one_sided"] = r4(mannwhitneyu(hy[Ht], hy[Hf], alternative="greater").pvalue)
+        c2["highlights_stay"] = bool(hy[Ht].mean() > hy[Hf].mean())
         # what a fold-away mode would keep, among hidden posts with a flag
         F = np.concatenate([Ht, Hf]); flag = np.isin(F, Ht)
         c2["fold_preview"] = {
             "share_highlighted": r4(flag.mean()),
-            **{f"rated_{c}plus": {"n": int((y[F] >= c).sum()),
-                                 "share_kept": r4(flag[y[F] >= c].mean()) if (y[F] >= c).any() else None}
+            **{f"rated_{c}plus": {"n": int((hy[F] >= c).sum()),
+                                 "share_kept": r4(flag[hy[F] >= c].mean()) if (hy[F] >= c).any() else None}
                for c in (7, 8)},
-            "share_of_highlighted_rated_7plus": r4((y[Ht] >= 7).mean()),
-            "share_of_rest_rated_7plus": r4((y[Hf] >= 7).mean()),
+            "share_of_highlighted_rated_7plus": r4((hy[Ht] >= 7).mean()),
+            "share_of_rest_rated_7plus": r4((hy[Hf] >= 7).mean()),
         }
     out["check2"] = c2; print("check2", c2, flush=True)
 

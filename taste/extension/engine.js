@@ -1,6 +1,8 @@
 // Runs the image model and the learner inside the extension's hidden page. Ratings live in this browser's
 // IndexedDB: post id, account, rating, the guess made before it, and the picture's code. Never the picture.
-// For the highlights it also keeps the codes of the last 100 posts scored, under scrambled names.
+// For the highlights it also keeps the codes of the last 100 posts scored, under scrambled names. For the accuracy check
+// it keeps, under scrambled names, which hidden-guess posts had their guess drawn on the page, and for each rated post the
+// first rating with the guess it was given beside: later changes and removals train the model but never touch these.
 import * as ort from "./vendor/ort.webgpu.min.mjs";
 import { Learner, spearman } from "./learner.js";
 
@@ -9,9 +11,11 @@ const MEAN = [0.48145466, 0.4578275, 0.40821073], STD = [0.26862954, 0.26130258,
 let T, screen, recent = [], net, learner, backend, ready, queue = Promise.resolve();
 
 // ---- storage ----
-const db = new Promise((ok, no) => { const r = indexedDB.open("taste", 2); r.onupgradeneeded = () => { for (const [name, keyPath] of [["ratings", "id"], ["adults", "acct"], ["recent", "k"]]) if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name, { keyPath }); }; // adds what is missing, keeps the rest
+const db = new Promise((ok, no) => { const r = indexedDB.open("taste", 3); r.onupgradeneeded = () => { for (const [name, keyPath] of [["ratings", "id"], ["adults", "acct"], ["recent", "k"], ["seen", "k"], ["first", "id"]]) if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name, { keyPath }); }; // adds what is missing, keeps the rest
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const store = async (mode, f, name = "ratings") => { const t = (await db).transaction(name, mode); const r = f(t.objectStore(name)); return new Promise((ok, no) => { t.oncomplete = () => ok(r?.result); t.onerror = () => no(t.error); }); };
+const both = async (f) => { const t = (await db).transaction(["ratings", "first", "seen"], "readwrite"); await f(t); return new Promise((ok, no) => { t.oncomplete = ok; t.onerror = () => no(t.error); }); };
+const got = (q) => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
 const all = async () => (await store("readonly", (s) => s.getAll())).sort((a, b) => a.t - b.t);
 
 // ---- model ----
@@ -95,11 +99,19 @@ const does = {
     return { id, z: z64.enc(z), k, person: l.person, guess: l.guess, score: s, show, hidden: hidden(id), check: check(id), top: show && top(s), n };
   },
   async rated({ ids }) { const s = new Set(ids); return Object.fromEntries((await all()).filter((r) => s.has(r.id)).map((r) => [r.id, { y: r.y, score: r.score, show: r.shown || r.hidden }])); },
+  async seen({ id }) { if (hidden(id)) await store("readwrite", (s) => s.put({ k: hash(id) }), "seen"); }, // a hidden-guess post whose guess was drawn
   async rate({ id, acct, y, post }) {
-    const old = await store("readonly", (s) => s.get(id));
-    // a changed rating keeps the guess and the hidden flag of the first one
-    const r = old ? { ...old, y } : { id, acct, y, t: Date.now(), k: post.k ?? 1, z: Array.from(z64.dec(post.z)), person: post.person, guess: post.guess, score: post.score, hidden: post.hidden, shown: post.show && !post.hidden, top: post.top };
-    await store("readwrite", (s) => s.put(r)); return refit();
+    await both(async (t) => {
+      const R = t.objectStore("ratings"), F = t.objectStore("first"), old = await got(R.get(id));
+      // a changed rating keeps the guess and the hidden flag of the first one
+      R.put(old ? { ...old, y } : { id, acct, y, t: Date.now(), k: post.k ?? 1, z: Array.from(z64.dec(post.z)), person: post.person, guess: post.guess, score: post.score, hidden: post.hidden, shown: post.show && !post.hidden, top: post.top });
+      // The first rating of a post is kept as it was, with the guess on record then. It is blind only if this post's guess
+      // was never drawn before it, on any page or in any mode; later changes, and removing and rating again, are not.
+      if (await got(F.getKey(id)) !== undefined) return;
+      const blind = hidden(id) && !post.exposed && (await got(t.objectStore("seen").getKey(hash(id)))) === undefined;
+      F.put({ id, t: Date.now(), y, score: post.score, guess: post.guess, person: post.person, top: post.top, blind });
+    });
+    return refit();
   },
   async frames({ id, z, k }) { // more frames of a video already rated: the rating keeps its guess, its code gets better
     const r = await store("readonly", (s) => s.get(id)); if (!r || (r.k ?? 1) >= k) return; const code = z64.dec(z), l = look(code);
@@ -108,18 +120,22 @@ const does = {
   async adult({ acct }) { await store("readwrite", (s) => s.put({ acct }), "adults"); },
   async unrate({ id }) { await store("readwrite", (s) => s.delete(id)); return refit(); },
   async stats() {
-    const R = await all(), H = R.filter((r) => r.hidden), y = H.map((r) => r.y), mean = (v) => (v.length >= 10 ? v.reduce((m, r) => m + r.y, 0) / v.length : null);
-    return { n: R.length, hidden: H.length, backend: backend ?? "not loaded yet", mean: R.length ? R.reduce((m, r) => m + r.y, 0) / R.length : null,
+    // the check reads first ratings given blind; hidden-guess ratings from before 0.3.4 have no such record: not known, not counted
+    const R = await all(), F = await store("readonly", (s) => s.getAll(), "first"), had = new Set(F.map((r) => r.id));
+    const H = F.filter((r) => r.blind), y = H.map((r) => r.y), mean = (v) => (v.length >= 10 ? v.reduce((m, r) => m + r.y, 0) / v.length : null);
+    return { n: R.length, hidden: H.length, unknown: R.filter((r) => r.hidden && !had.has(r.id)).length, backend: backend ?? "not loaded yet", mean: R.length ? R.reduce((m, r) => m + r.y, 0) / R.length : null,
       model: H.length >= 100 ? spearman(H.map((r) => r.score), y) : null, guess: H.length >= 100 ? spearman(H.map((r) => (r.person ? r.guess : T.g0)), y) : null,
       top: H.length >= 100 ? mean(H.filter((r) => r.top === true)) : null, rest: H.length >= 100 ? mean(H.filter((r) => r.top === false)) : null }; // hidden posts that would have been highlighted, and the others
   },
-  async export() { return { version: 1, fit: T.fit, ratings: await all(), adults: (await store("readonly", (s) => s.getAll(), "adults")).map((a) => a.acct) }; },
+  async export() { return { version: 2, fit: T.fit, ratings: await all(), first: await store("readonly", (s) => s.getAll(), "first"), adults: (await store("readonly", (s) => s.getAll(), "adults")).map((a) => a.acct) }; },
   async import({ data }) {
     const have = new Set((await all()).map((r) => r.id)), add = data.ratings.filter((r) => !have.has(r.id) && r.z?.length === T.dim && r.y >= 0 && r.y <= 10);
     await store("readwrite", (s) => { add.forEach((r) => s.put(r)); });
+    const hadF = new Set(await store("readonly", (s) => s.getAllKeys(), "first")); // first ratings come along unchanged; never made up
+    await store("readwrite", (s) => { (data.first ?? []).filter((r) => r.id && !hadF.has(r.id)).forEach((r) => s.put(r)); }, "first");
     await store("readwrite", (s) => { (data.adults ?? []).forEach((acct) => s.put({ acct })); }, "adults"); await refit(); return { added: add.length };
   },
-  async clear() { await store("readwrite", (s) => s.clear()); for (const k of ["adults", "recent"]) await store("readwrite", (s) => s.clear(), k); recent = []; return refit(); },
+  async clear() { await store("readwrite", (s) => s.clear()); for (const k of ["adults", "recent", "seen", "first"]) await store("readwrite", (s) => s.clear(), k); recent = []; return refit(); },
 };
 async function refit() { const R = await all(), n = R.length; learner.fit(R.slice(-1500).map(row), n < 200 || n % 25 === 0); rescore(); return { n }; }
 

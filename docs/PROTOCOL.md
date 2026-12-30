@@ -2187,6 +2187,52 @@ Chrome (scrolling and reading the page only; no ratings or other clicks).
   pull-back and layout shift 0 both ways (2,200 px and six pull-backs without it). No buttons were pressed. The mock
   feed test is unchanged (it has no anchoring).
 
+### Which ratings count as blind (2026-12-30, version 0.3.4; changed before checks 1 and 2 were read)
+
+The user pasted an outside review (a "daily research brief") on 2026-12-30. It said the hidden flag was decided when a
+post was rated, not from what had been shown before. Read against the code, the brief was right in three ways, which
+the extension and the reader both inherited:
+
+- With "Only show posts guessed at least N" on, hidden-guess posts other than the check posts show their guess. Turn the
+  switch off, or reload the page with it off, and the same post says "Rate first" again; a rating then was saved as hidden.
+- A changed rating kept the first rating's hidden flag but took the new number, given after "Guess was" had appeared.
+- Removing a rating (×) deleted its record, so rating again after seeing the guess made a new hidden rating.
+
+Any of these lets an exposed rating into the check, and one is enough to open the 100-rating gate early. It says
+nothing about whether earlier ratings were affected: the flag was wrong only in these sequences.
+
+**Rule (adopted before any reading, following prequential evaluation: the forecast and the first response are
+frozen, apart from the label the model learns from).** For each rated post the extension keeps its first rating with
+the guess on record then, in a store that changing or removing the rating never touches. It is blind only if the post
+is one of the hidden third and its guess was never drawn on the page before that rating, in any mode or on any page:
+the page reports each hidden-guess post whose guess it draws, and the extension keeps these under scrambled names. A
+guess drawn on a bar below the window counts as shown, so errors go the safe way. Checks 1 and 2 read only these blind
+first ratings, from the popup and from `feed_read.py` (export version 2). Changed ratings still train the model.
+Hidden-guess ratings from before 0.3.4 have no such record: they are counted as not known and left out, not
+rewritten; the popup says how many. At the last export (2026-12-27) there were 24 and the checks had not been read.
+After the update the user read the popup (2026-12-30): "0 of 100 hidden-guess ratings so far. 29 from before version
+0.3.4 are not counted". Under the old rule the count was 29, short of 100, so the checks had never been shown: the rule
+was in place before any reading.
+
+**Test (mock feed in a throwaway Chrome, every post on screen; test script not in the repository).** One post per case,
+chosen by the extension's own hash: A, the switch on, then off, then rated; D, the same with a reload before rating;
+B, rated blind 6 then changed to 9; C, rated blind 6, removed, rated 9; controls E (blind once), G (a check post rated
+with the switch on), F (a shown post). The test kept its own record of what each bar showed just before each first
+rating.
+
+| | 0.3.3 | 0.3.4 |
+|---|---|---|
+| counted as blind | 6 | 4 |
+| guess shown before the first rating, yet counted (A, D) | 2 | 0 |
+| counted with a changed rating, not the first (B, C) | 2 (y = 9) | 0 (y = 6) |
+| truly blind first ratings left out | 0 | 0 |
+
+The model still learns B and C as 9. The first version of the fix counted every rating as shown, because the click
+itself redraws the bar as "Guess was"; exposure is now taken from before the click. Upgrade in one profile: three ratings
+made with 0.3.3 (two hidden) kept after loading 0.3.4 over it, the two shown as not known; new ratings counted from
+their first response. The layout and ad tests pass unchanged. `feed_read.py` on made-up exports: 120 blind first
+ratings read from a version-2 export, the hidden flag used for a version-1 one.
+
 ## Changes
 
 - 2026-11-12, before any photo was downloaded or rated: pool size set to about 400 accounts

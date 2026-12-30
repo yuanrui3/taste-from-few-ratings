@@ -22,6 +22,9 @@
   // they are reached, and only the random check posts keep their guess hidden.
   const reach = () => (only ? Math.max(AHEAD, 2.5 * innerHeight) : AHEAD), hid = (s) => s.hidden && (!only || s.check);
   const r1 = (v) => Math.round(v * 10) / 10; // a guess as shown
+  // Posts whose guess was drawn on this page: a hidden-guess post is then no longer blind, even if the guess is hidden
+  // again later (the switch turned off, the page reloaded, the rating removed). The engine keeps this across pages.
+  const drawn = new Set(), saw = (id) => { if (!drawn.has(id)) { drawn.add(id); ask("seen", { id }).catch(() => {}); } };
   const below = (a) => a.getBoundingClientRect().top >= innerHeight; // nothing of it on screen yet
   const user = (f) => { forcing = true; try { f(); } finally { forcing = false; } }; // what the user asks for may move the page
   const setFold = (a, f) => { if (f !== a.hasAttribute("data-taste-fold")) a.toggleAttribute("data-taste-fold", f); }; // only real changes
@@ -135,6 +138,7 @@
       text.title = ""; box.classList.toggle("quiet", bar.skip); box.classList.toggle("rated", bar.y !== null);
       if (bar.fold()) {
         const g = !s || (hid(s) && bar.y === null) ? "" : bar.y !== null ? `rated ${bar.y}` : `guess ${s.score.toFixed(1)}`, under = bar.y !== null ? bar.y < cut : !!s && r1(s.score) < cut;
+        if (g.startsWith("guess")) saw(p.id);
         text.textContent = bar.skip ? "Folded: not scored" : g ? `Folded: ${g}${under ? `, under ${cut}` : ""}` : "Folded"; bar.mark(false); return;
       }
       if (dead) { text.textContent = "Reload this page"; text.title = "The extension was reloaded or updated. This page still runs the old copy, which can no longer score or save ratings."; return; }
@@ -145,13 +149,14 @@
       if (!s) { text.textContent = "…"; return; }
       if (hid(s) && bar.y === null) { text.textContent = "Rate first"; text.title = "One post in three hides the guess, to check the model honestly."; return; }
       if (!s.show) { text.textContent = bar.y === null ? "No guess yet" : "Rated"; return; }
-      text.innerHTML = (high ? '<span class="star">★</span> ' : "") + (bar.y === null ? "Guess" : "Guess was") + " <b></b>"; if (high) text.title = ("Among the highest fifth of the guesses on your last 100 posts. " + text.title).trim(); text.querySelector("b").textContent = s.score.toFixed(1);
+      if (bar.y === null) saw(p.id); text.innerHTML = (high ? '<span class="star">★</span> ' : "") + (bar.y === null ? "Guess" : "Guess was") + " <b></b>"; if (high) text.title = ("Among the highest fifth of the guesses on your last 100 posts. " + text.title).trim(); text.querySelector("b").textContent = s.score.toFixed(1);
     };
     async function rate(y) {
       if (bar.y === y) return; // a second click on the same number keeps the rating; × removes it
+      const exposed = drawn.has(p.id); // before this click: the click itself shows the guess
       const before = bar.y; bar.y = y; opened.add(p.id); bar.draw();
-      try { await ask("rate", { id: p.id, acct: p.acct, y, post: { ...bar.post, hidden: hid(bar.post) } }); known.set(p.id, { post: bar.post, y: bar.y }); refresh(); }
-      catch (e) { bar.y = before; bar.draw("Not saved"); console.warn("taste:", e); }
+      try { await ask("rate", { id: p.id, acct: p.acct, y, post: { ...bar.post, hidden: hid(bar.post), exposed } }); known.set(p.id, { post: bar.post, y: bar.y }); refresh(); }
+      catch (e) { if (bar.post) saw(p.id); bar.y = before; bar.draw("Not saved"); console.warn("taste:", e); } // the guess was on screen a moment
     }
     async function unrate() {
       const before = bar.y; if (before === null) return; bar.y = null; bar.draw();
