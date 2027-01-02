@@ -3,6 +3,8 @@
 // For the highlights it also keeps the codes of the last 100 posts scored, under scrambled names. For the accuracy check
 // it keeps, under scrambled names, which hidden-guess posts had their guess drawn on the page, and for each rated post the
 // first rating with the guess it was given beside: later changes and removals train the model but never touch these.
+// Both only grow: a rating whose first response is not known (from before 0.3.4) gets a "not known" record that
+// nothing turns into a blind one, and a backup carries both, merged into what is there on restore.
 import * as ort from "./vendor/ort.webgpu.min.mjs";
 import { Learner, spearman } from "./learner.js";
 
@@ -11,11 +13,21 @@ const MEAN = [0.48145466, 0.4578275, 0.40821073], STD = [0.26862954, 0.26130258,
 let T, screen, recent = [], net, learner, backend, ready, queue = Promise.resolve();
 
 // ---- storage ----
-const db = new Promise((ok, no) => { const r = indexedDB.open("taste", 3); r.onupgradeneeded = () => { for (const [name, keyPath] of [["ratings", "id"], ["adults", "acct"], ["recent", "k"], ["seen", "k"], ["first", "id"]]) if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name, { keyPath }); }; // adds what is missing, keeps the rest
+const db = new Promise((ok, no) => { const r = indexedDB.open("taste", 4); r.onupgradeneeded = () => { for (const [name, keyPath] of [["ratings", "id"], ["adults", "acct"], ["recent", "k"], ["seen", "k"], ["first", "id"], ["meta", "k"]]) if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name, { keyPath }); }; // adds what is missing, keeps the rest
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const store = async (mode, f, name = "ratings") => { const t = (await db).transaction(name, mode); const r = f(t.objectStore(name)); return new Promise((ok, no) => { t.oncomplete = () => ok(r?.result); t.onerror = () => no(t.error); }); };
 const both = async (f) => { const t = (await db).transaction(["ratings", "first", "seen"], "readwrite"); await f(t); return new Promise((ok, no) => { t.oncomplete = ok; t.onerror = () => no(t.error); }); };
 const got = (q) => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+// Every rating without a first-rating record gets a "not known" one, so changing it or removing and rating it again
+// later can never make a blind first rating of it. First records that 0.3.4 made when such a rating was changed
+// (made seconds or more after the rating itself) are put back to "not known". Runs at start and after a restore.
+const NOTKNOWN = (id, t) => ({ id, t, blind: false, unknown: true, hidden: hidden(id) });
+async function unknowns() {
+  const R = await all(), F = new Map((await store("readonly", (s) => s.getAll(), "first")).map((f) => [f.id, f]));
+  const fix = R.filter((r) => !F.has(r.id)).map((r) => NOTKNOWN(r.id, Date.now()))
+    .concat(R.filter((r) => { const f = F.get(r.id); return f && !f.unknown && f.t - r.t > 5000; }).map((r) => ({ ...NOTKNOWN(r.id, F.get(r.id).t), was: F.get(r.id) })));
+  if (fix.length) await store("readwrite", (s) => { fix.forEach((f) => s.put(f)); }, "first");
+}
 const all = async () => (await store("readonly", (s) => s.getAll())).sort((a, b) => a.t - b.t);
 
 // ---- model ----
@@ -24,7 +36,7 @@ async function load() {
   ort.env.logLevel = "error"; ort.env.wasm.wasmPaths = at("vendor/");
   ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.ceil(navigator.hardwareConcurrency / 2)) : 1;
   screen = await fetch(at("assets/screen.json")).then((r) => r.json()).catch(() => null);
-  learner = new Learner(T); learner.fit((await all()).map(row));
+  await unknowns(); learner = new Learner(T); learner.fit((await all()).map(row));
   recent = (await store("readonly", (s) => s.getAll(), "recent")).sort((a, b) => a.t - b.t); rescore();
 }
 async function loadNet() {
@@ -108,6 +120,7 @@ const does = {
       // The first rating of a post is kept as it was, with the guess on record then. It is blind only if this post's guess
       // was never drawn before it, on any page or in any mode; later changes, and removing and rating again, are not.
       if (await got(F.getKey(id)) !== undefined) return;
+      if (old) { F.put(NOTKNOWN(id, Date.now())); return; } // a rating from before, without a first record: not known
       const blind = hidden(id) && !post.exposed && (await got(t.objectStore("seen").getKey(hash(id)))) === undefined;
       F.put({ id, t: Date.now(), y, score: post.score, guess: post.guess, person: post.person, top: post.top, blind });
     });
@@ -118,24 +131,35 @@ const does = {
     await store("readwrite", (s) => s.put({ ...r, k, z: Array.from(code), person: l.person, guess: l.guess })); return refit();
   },
   async adult({ acct }) { await store("readwrite", (s) => s.put({ acct }), "adults"); },
-  async unrate({ id }) { await store("readwrite", (s) => s.delete(id)); return refit(); },
+  async unrate({ id }) { // the first record stays; a rating without one gets "not known" before it goes
+    await both(async (t) => { const F = t.objectStore("first"); if (await got(F.getKey(id)) === undefined) F.put(NOTKNOWN(id, Date.now())); t.objectStore("ratings").delete(id); });
+    return refit();
+  },
   async stats() {
     // the check reads first ratings given blind; hidden-guess ratings from before 0.3.4 have no such record: not known, not counted
     const R = await all(), F = await store("readonly", (s) => s.getAll(), "first"), had = new Set(F.map((r) => r.id));
     const H = F.filter((r) => r.blind), y = H.map((r) => r.y), mean = (v) => (v.length >= 10 ? v.reduce((m, r) => m + r.y, 0) / v.length : null);
-    return { n: R.length, hidden: H.length, unknown: R.filter((r) => r.hidden && !had.has(r.id)).length, backend: backend ?? "not loaded yet", mean: R.length ? R.reduce((m, r) => m + r.y, 0) / R.length : null,
+    const gap = (await store("readonly", (s) => s.get("gap"), "meta"))?.t ?? null; // a backup without the record of shown guesses was restored
+    return { n: R.length, hidden: H.length, unknown: F.filter((r) => r.unknown && hidden(r.id)).length + R.filter((r) => r.hidden && !had.has(r.id)).length, gap, backend: backend ?? "not loaded yet", mean: R.length ? R.reduce((m, r) => m + r.y, 0) / R.length : null,
       model: H.length >= 100 ? spearman(H.map((r) => r.score), y) : null, guess: H.length >= 100 ? spearman(H.map((r) => (r.person ? r.guess : T.g0)), y) : null,
       top: H.length >= 100 ? mean(H.filter((r) => r.top === true)) : null, rest: H.length >= 100 ? mean(H.filter((r) => r.top === false)) : null }; // hidden posts that would have been highlighted, and the others
   },
-  async export() { return { version: 2, fit: T.fit, ratings: await all(), first: await store("readonly", (s) => s.getAll(), "first"), adults: (await store("readonly", (s) => s.getAll(), "adults")).map((a) => a.acct) }; },
+  async export() { return { version: 3, fit: T.fit, ratings: await all(), first: await store("readonly", (s) => s.getAll(), "first"), seen: await store("readonly", (s) => s.getAllKeys(), "seen"),
+    meta: await store("readonly", (s) => s.getAll(), "meta"), adults: (await store("readonly", (s) => s.getAll(), "adults")).map((a) => a.acct) }; },
   async import({ data }) {
     const have = new Set((await all()).map((r) => r.id)), add = data.ratings.filter((r) => !have.has(r.id) && r.z?.length === T.dim && r.y >= 0 && r.y <= 10);
     await store("readwrite", (s) => { add.forEach((r) => s.put(r)); });
     const hadF = new Set(await store("readonly", (s) => s.getAllKeys(), "first")); // first ratings come along unchanged; never made up
     await store("readwrite", (s) => { (data.first ?? []).filter((r) => r.id && !hadF.has(r.id)).forEach((r) => s.put(r)); }, "first");
+    // shown guesses: merged in, never taken away. A backup from before 0.3.5 has no such record, and what it lacks cannot
+    // be known; the popup says so from then on.
+    await store("readwrite", (s) => { (data.seen ?? []).filter(Number.isInteger).forEach((k) => s.put({ k })); }, "seen");
+    const gaps = [...(data.meta ?? []).filter((m) => m.k === "gap").map((m) => m.t), ...(Array.isArray(data.seen) ? [] : [Date.now()])];
+    if (gaps.length) { const have = (await store("readonly", (s) => s.get("gap"), "meta"))?.t; await store("readwrite", (s) => s.put({ k: "gap", t: Math.max(have ?? 0, ...gaps) }), "meta"); }
+    await unknowns();
     await store("readwrite", (s) => { (data.adults ?? []).forEach((acct) => s.put({ acct })); }, "adults"); await refit(); return { added: add.length };
   },
-  async clear() { await store("readwrite", (s) => s.clear()); for (const k of ["adults", "recent", "seen", "first"]) await store("readwrite", (s) => s.clear(), k); recent = []; return refit(); },
+  async clear() { await store("readwrite", (s) => s.clear()); for (const k of ["adults", "recent", "seen", "first", "meta"]) await store("readwrite", (s) => s.clear(), k); recent = []; return refit(); },
 };
 async function refit() { const R = await all(), n = R.length; learner.fit(R.slice(-1500).map(row), n < 200 || n % 25 === 0); rescore(); return { n }; }
 

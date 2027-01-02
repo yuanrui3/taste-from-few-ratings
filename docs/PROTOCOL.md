@@ -2233,6 +2233,42 @@ made with 0.3.3 (two hidden) kept after loading 0.3.4 over it, the two shown as 
 their first response. The layout and ad tests pass unchanged. `feed_read.py` on made-up exports: 120 blind first
 ratings read from a version-2 export, the hidden flag used for a version-1 one.
 
+### Two holes left in 0.3.4 (2027-01-02, version 0.3.5; checks still not read)
+
+A second outside brief, pasted by the user on 2027-01-02, named two cases; both were confirmed in the code and on
+the mock. (1) A rating from before 0.3.4 has no first-rating record, so changing it, or removing it and rating again,
+made 0.3.4 create one then: blind if the post was in the hidden third, with the new number. It also dropped out of the
+"not known" count. (2) "Save a copy" left out the record of shown guesses, so after restoring into an empty profile a
+post whose guess had been shown could be rated as blind.
+
+**Rule.** Both records only grow. At start, and after a restore, every rating without a first-rating record gets a
+"not known" one (so does a rating removed before it had one), and nothing turns it into a blind one. First records
+that 0.3.4 made when an old rating was changed (made seconds or more after the rating itself) are put back to "not
+known", keeping the old record beside it. A backup now carries the shown guesses (scrambled names only) and they are
+merged in on restore, never removed. A backup without that record cannot tell what was shown before it: restoring one
+is noted, and from then on the popup says that some ratings counted since may not be blind. "Delete all" still deletes
+everything, these records included, as the user asks.
+
+**Limit.** An old rating removed and rated again while 0.3.4 was installed (2026-12-30 to 2027-01-02) left no trace:
+0.3.4 deleted the old record, so it stays counted if it was in the hidden third.
+
+**Test (same mock, real upgrades in one profile).** Ratings made with 0.3.3, the new build loaded over it, one old
+rating changed 6 -> 9 and one removed and rated 9, a blind first rating, one post's guess shown and left unrated; then
+a backup, "Delete all", restore, and ratings of the shown post, another post shown before the backup, and a check post
+that was never shown. The test kept its own record of what was on screen before each first rating.
+
+| | 0.3.4 | 0.3.5 |
+|---|---|---|
+| counted as blind | 6 | 2 |
+| wrongly counted (two changed old ratings, two restored posts shown before the backup) | 4 | 0 |
+| truly blind first ratings left out | 0 | 0 |
+| old ratings shown as not known | 0 | 2 |
+| restoring a backup without the shown record | not noticed | noted |
+
+A profile taken through 0.3.3, 0.3.4 (with both changes) and 0.3.5: the changed rating goes back to not known; the
+removed and re-rated one stays counted (the limit above). Earlier tests unchanged: exposure test 4 of 4, the 0.3.3
+upgrade keeps all ratings, layout and ads pass. `feed_read.py` counts the "not known" records and notes a restored gap.
+
 ## Changes
 
 - 2026-11-12, before any photo was downloaded or rated: pool size set to about 400 accounts

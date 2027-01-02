@@ -101,14 +101,19 @@ def main(root, path):
     }
     # The checks read blind first ratings. From 0.3.4 (export version 2) the extension keeps each post's first rating with
     # the guess on record then, blind only if that guess was never drawn before it; changed or removed ratings do not
-    # alter it. Older exports only have the hidden flag, which a switch, a reload or a changed rating could get wrong.
+    # alter it (0.3.4 could still admit changed old ratings and restored posts; fixed in 0.3.5). Older exports only have the hidden flag, which a switch, a reload or a changed rating could get wrong.
     if "first" in D:
         Fb = [f for f in D["first"] if f.get("blind") is True and isinstance(f.get("score"), (int, float)) and isinstance(f.get("guess"), (int, float))]
         had = {f.get("id") for f in D["first"]}
         hy, hs, hg = (np.array([float(f[k]) for f in Fb]) for k in ("y", "score", "guess"))
         ht = np.array([float(f.get("t") or np.nan) for f in Fb]); htop = [f.get("top") for f in Fb]
+        # 0.3.5 on: "not known" records for ratings without a first response on record; a restored backup that had
+        # no record of shown guesses is noted as a gap (ratings counted after it may not all be blind)
+        gap = [m.get("t") for m in D.get("meta") or [] if m.get("k") == "gap"]
         out["counts"].update(cohort="blind first ratings (0.3.4 on)", blind_first=len(Fb),
-                             hidden_unknown=int(sum(r.get("hidden") is True and r.get("id") not in had for r in R)))
+                             hidden_unknown=int(sum(r.get("hidden") is True and r.get("id") not in had for r in R))
+                             + int(sum(f.get("unknown") is True and f.get("hidden") is True for f in D["first"])),
+                             restored_backup_without_shown_record=bool(gap))
     else:
         H = np.where(hidden & np.isfinite(score) & np.isfinite(guess))[0]
         hy, hs, hg, ht, htop = y[H], score[H], guess[H], t[H], [top[i] for i in H]
